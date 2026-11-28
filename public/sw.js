@@ -1,5 +1,5 @@
-const CACHE_NAME = 'fizzypdf-v1';
-const ASSETS_TO_CACHE = ['/', '/index.html', '/manifest.json', '/pdflogo.jpg'];
+const CACHE_NAME = 'fizzypdf-v2';
+const ASSETS_TO_CACHE = ['/manifest.json', '/pdflogo.jpg'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -22,11 +22,18 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
 
+  // Network-First: hamesha latest Vercel build load karega, offline hone par cache use hoga
   event.respondWith(
-    caches.match(event.request).then(
-      (cached) =>
-        cached ||
-        fetch(event.request).catch(() => caches.match('/index.html'))
-    )
+    fetch(event.request)
+      .then((response) => {
+        if (response.ok && event.request.url.startsWith(self.location.origin)) {
+          const clone = response.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+        }
+        return response;
+      })
+      .catch(() =>
+        caches.match(event.request).then((cached) => cached || caches.match('/index.html'))
+      )
   );
 });
