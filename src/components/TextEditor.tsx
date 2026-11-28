@@ -47,7 +47,7 @@ export default function TextEditor(p: Props) {
           style={{
             fontFamily: edit.fontFamily === 'Times Roman' ? 'Times, serif'
               : edit.fontFamily === 'Courier' ? 'Courier, monospace' : 'Helvetica, Arial, sans-serif',
-            fontWeight: edit.bold ? 700 : 400,
+            fontWeight: edit.bold ? 800 : 400,
             fontSize: fontPx,
             color: edit.textColor,
             lineHeight: 1,
@@ -161,7 +161,7 @@ export default function TextEditor(p: Props) {
           lineHeight: 1,
           fontFamily: edit.fontFamily === 'Times Roman' ? 'Times, serif'
             : edit.fontFamily === 'Courier' ? 'Courier, monospace' : 'Helvetica, Arial, sans-serif',
-          fontWeight: edit.bold ? 700 : 400,
+          fontWeight: edit.bold ? 800 : 400,
           color: edit.textColor,
           textDecoration: edit.underline ? 'underline' : 'none',
           backgroundColor: 'transparent',

@@ -44,11 +44,11 @@ async function applyTextEdit(doc: PDFDocument, page: PDFPage, edit: TextEdit): P
   // Tight whiteout: cover only the glyph bounding box.
   // Top: ~0.75*fontSize above baseline (ascender). Bottom: ~0.5pt below baseline
   // (just enough to cover descenders) so underlines/borders beneath aren't hidden.
-  const padX = 1.5;
-  const padTop = 1;
-  const padBottom = 0.5;
+  const padX = 1;
+  const padTop = 0.8;
+  const padBottom = 0;
   const boxX = edit.x - padX;
-  const boxY = edit.y - padBottom;
+  const boxY = edit.y + edit.fontSize * 0.12;
   const boxW = edit.width + padX * 2;
   const boxH = edit.fontSize * 0.85 + padTop + padBottom;
 

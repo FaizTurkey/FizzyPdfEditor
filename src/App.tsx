@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { pdfjsLib } from '@/lib/pdfjs';
 import { extractTextItems, getPdfCoords, pdfToCssX, pdfToCssYTop } from '@/lib/pdfCoords';
 import { buildEditedPdf } from '@/lib/pdfExport';
-import type { AddTextEdit, Edit, SignatureEdit, TextEdit, TextItemInfo } from '@/types';
+import type { AddTextEdit, Edit, FontFamily, SignatureEdit, TextEdit, TextItemInfo } from '@/types';
 import UploadScreen from '@/components/UploadScreen';
 import Toolbar, { type EditorMode } from '@/components/Toolbar';
 import TextEditor from '@/components/TextEditor';
@@ -54,7 +54,7 @@ export default function App() {
 
   const [mode, setMode] = useState<EditorMode>('edit');
   const [showSignature, setShowSignature] = useState(false);
- const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth >= 768);
+  const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth >= 768);
   const [downloading, setDownloading] = useState(false);
   const [pageInfo, setPageInfo] = useState<{ width: number; height: number } | null>(null);
   const [overlayBoxes, setOverlayBoxes] = useState<OverlayBox[]>([]);
@@ -120,7 +120,7 @@ export default function App() {
 
       let useScale = scale;
       if (fitWidth && scrollRef.current) {
-       const avail = scrollRef.current.clientWidth - (window.innerWidth < 640 ? 16 : 48);
+        const avail = scrollRef.current.clientWidth - (window.innerWidth < 640 ? 16 : 48);
         const viewport0 = page.getViewport({ scale: 1 });
         useScale = Math.max(0.3, Math.min(4, avail / viewport0.width));
         setScale(useScale);
@@ -144,7 +144,7 @@ export default function App() {
 
       const textContent = await page.getTextContent();
       if (cancelled) return;
-      const items = extractTextItems(textContent);
+      const items = extractTextItems(textContent, page.commonObjs);
       const pageHeight = viewport.height / useScale;
 
       const boxes: OverlayBox[] = items.map((item) => {
@@ -163,7 +163,7 @@ export default function App() {
       cancelled = true;
       try { renderTaskRef.current?.cancel(); } catch { /* noop */ }
     };
-  }, [doc, pageIndex, scale, fitWidth,sidebarOpen]);
+  }, [doc, pageIndex, scale, fitWidth, sidebarOpen]);
 
   // ---------- History helpers ----------
   const pushHistory = useCallback((next: Edit[]) => {
@@ -224,8 +224,11 @@ export default function App() {
         x: box.item.transform[4], y: box.item.transform[5],
         width: box.item.width || (box.item.str.length * box.item.fontSize * 0.5),
         height: box.item.fontSize,
-        fontSize: box.item.fontSize,
-        fontFamily: 'Helvetica', bold: false, underline: false,
+        // fontSize: box.item.fontSize,
+        fontSize: Math.round(box.item.fontSize * 10) / 10 || box.item.fontSize ,
+        fontFamily: box.item.fontFamily ?? 'Helvetica',
+        bold: box.item.bold ?? false,
+        underline: false,
         textColor: '#000000', bgColor: '#FFFFFF',
       };
       setActiveEditId(newE.id);
@@ -257,13 +260,23 @@ export default function App() {
     const yPdf = pageInfo.height - cssY / scale; // bottom of click
     // baseline ~ a bit above the click point so text appears at cursor
     const baseline = yPdf - 4;
-
+    const fontCounts: Record<FontFamily, number> = {
+      Helvetica: 0,
+      'Times Roman': 0,
+      Courier: 0,
+    };
+    for (const b of overlayBoxes) {
+      const f = b.item.fontFamily ?? 'Helvetica';
+      fontCounts[f] += 1;
+    }
+    const pageFont = (Object.entries(fontCounts).sort((a, b) => b[1] - a[1])[0]?.[0] ??
+      'Helvetica') as FontFamily;
     const newE: AddTextEdit = {
       id: newEditId(), kind: 'add-text', pageIndex,
       text: 'New text',
       x: xPdf, y: baseline,
       fontSize: 14,
-      fontFamily: 'Helvetica', bold: false, underline: false,
+      fontFamily: pageFont, bold: false, underline: false,
       textColor: '#000000', bgColor: 'transparent',
     };
     pushHistory([...edits, newE]);
@@ -384,7 +397,7 @@ export default function App() {
       ) : (
         <>
           <Toolbar
-          onGoHome={handleGoHome}
+            onGoHome={handleGoHome}
             fileName={doc.fileName}
             pageIndex={pageIndex}
             pageCount={doc.pageCount}
@@ -449,10 +462,10 @@ export default function App() {
                 {pageInfo && editsOnCurrentPage.filter((e) => e.kind === 'edit').map((e) => {
                   const te = e as TextEdit;
                   const left = pdfToCssX(te.x, scale);
-                  const top = pdfToCssYTop(te.y, te.fontSize, pageInfo.height, scale);
+                  const top = pdfToCssYTop(te.y, te.fontSize *0.92, pageInfo.height, scale);
                   const width = Math.max(te.width * scale, 8);
                   // Tight whiteout: cover glyph box only (descenders), not below.
-                  const height = te.fontSize * 1.15 * scale + scale;
+                  const height = te.fontSize * 1.05 * scale;
                   const isActive = activeEditId === te.id;
                   return (
                     <div
@@ -480,12 +493,6 @@ export default function App() {
 
                 {/* Clickable text overlay boxes (only in edit mode, no draft active) */}
                 {mode === 'edit' && !activeEditId && pageInfo && overlayBoxes.map((box, i) => {
-                  const hasEdit = editsOnCurrentPage.some((e) =>
-                    e.kind === 'edit' &&
-                    Math.abs((e as TextEdit).x - box.item.transform[4]) < 0.5 &&
-                    Math.abs((e as TextEdit).y - box.item.transform[5]) < 0.5
-                  );
-                  if (hasEdit) return null;
                   return (
                     <div
                       key={i}

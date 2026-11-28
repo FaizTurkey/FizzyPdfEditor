@@ -62,6 +62,8 @@ export interface TextItemInfo {
   width: number;
   height: number;
   fontSize: number;
+  fontFamily?: FontFamily;
+  bold?: boolean;
 }
 
 export interface PdfState {

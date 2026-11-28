@@ -90,9 +90,6 @@ export default function UploadScreen({ onFile, error }: Props) {
 
           {/* Content */}
           <div className="flex-1 min-w-0">
-            <p className="text-xs font-semibold uppercase tracking-wider text-indigo-600 mb-1">
-              About Me
-            </p>
             <h2 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
               The Person Behind “FizzyPDF Editor”
             </h2>

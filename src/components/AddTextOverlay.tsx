@@ -109,8 +109,10 @@ export default function AddTextOverlay(p: Props) {
             onPointerUp={onPointerUp}
           />
           {/* mini toolbar */}
-          <div
-            className="absolute z-40 -top-10 left-0 bg-white rounded-lg shadow-xl border border-slate-200 p-1 flex items-center gap-1 flex-wrap"
+         <div
+            className={`absolute z-40 left-0 w-max max-w-[calc(100vw-24px)] overflow-x-auto bg-white rounded-lg shadow-xl border border-slate-200 p-1 flex items-center gap-1 flex-nowrap ${
+              top < 56 ? 'top-full mt-2' : 'bottom-full mb-2'
+            }`}
             onPointerDown={(e) => e.stopPropagation()}
           >
             <select

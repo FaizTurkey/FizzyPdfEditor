@@ -1,26 +1,106 @@
-import type { TextItemInfo } from '@/types';
+import type { FontFamily, TextItemInfo } from '@/types';
+
+function detectFontFamily(
+  fontName?: string,
+  styleFontFamily?: string
+): FontFamily {
+  const combined = `${fontName || ''} ${styleFontFamily || ''}`.toLowerCase();
+  if (combined.includes('mono') || combined.includes('courier')) {
+    return 'Courier';
+  }
+  if (
+    combined.includes('sans-serif') ||
+    combined.includes('helvetica') ||
+    combined.includes('arial')
+  ) {
+    return 'Helvetica';
+  }
+  if (
+    combined.includes('serif') ||
+    combined.includes('times') ||
+    combined.includes('roman') ||
+    combined.includes('georgia') ||
+    combined.includes('garamond')
+  ) {
+    return 'Times Roman';
+  }
+  return 'Helvetica';
+}
 
 // pdfjs viewport uses a transform; we use Util.transform to get the final matrix
 // then derive position. Returns info in unscaled PDF coordinate space.
 
 export function extractTextItems(
-  textContent: { items: Array<Record<string, unknown>> }
+  textContent: {
+    items: Array<Record<string, unknown>>;
+    styles?: Record<string, { fontFamily?: string }>;
+  },
+  commonObjs?: { has: (name: string) => boolean; get: (name: string) => unknown }
 ): TextItemInfo[] {
   const items: TextItemInfo[] = [];
+  const styles = textContent.styles ?? {};
+
   for (const raw of textContent.items) {
-    const str = (raw as Record<string, unknown>).str as string | undefined;
+    const str = raw.str as string | undefined;
     if (str === undefined || str === null) continue;
     if (typeof str !== 'string' || str.trim().length === 0) continue;
 
-    const transform = (raw as Record<string, unknown>).transform as number[] | undefined;
+    const transform = raw.transform as number[] | undefined;
     if (!transform || transform.length < 6) continue;
 
-    const width = (raw as Record<string, unknown>).width as number | undefined;
-    const height = (raw as Record<string, unknown>).height as number | undefined;
+    const width = raw.width as number | undefined;
+    const height = raw.height as number | undefined;
     const fontHeight = transform[3]; // d component ~ font size scale
 
     // fontSize = absolute value of d (vertical scale)
     const fontSize = Math.abs(fontHeight);
+
+    // const fontName = raw.fontName as string | undefined;
+    // let realFontName = fontName || '';
+
+    // if (fontName && commonObjs?.has?.(fontName)) {
+    //   try {
+    //     const fontObj = commonObjs.get(fontName) as { name?: string } | undefined;
+    //     if (fontObj?.name) {
+    //       realFontName = `${realFontName} ${fontObj.name}`;
+    //     }
+    //   } catch {
+    //     // ignore if font object isn't resolved yet
+    //   }
+    // }
+    // // const fontName = raw.fontName as string | undefined;
+    // const styleFontFamily = fontName ? styles[fontName]?.fontFamily : undefined;
+    // const fontFamily = detectFontFamily(fontName, styleFontFamily);
+    // const bold = /bold|black|heavy|demi|semibold|\bbd\b/i.test(fontName || '');
+    const fontName = raw.fontName as string | undefined;
+    let realFontName = fontName || '';
+    let objBold = false;
+
+    if (fontName && commonObjs?.has?.(fontName)) {
+      try {
+        const fontObj = commonObjs.get(fontName) as
+          | { name?: string; bold?: boolean; black?: boolean }
+          | undefined;
+        if (fontObj?.name) {
+          realFontName = `${realFontName} ${fontObj.name}`;
+        }
+        if (fontObj?.bold || fontObj?.black) {
+          objBold = true;
+        }
+      } catch {
+        // ignore if font object isn't resolved yet
+      }
+    }
+
+    const styleFontFamily = fontName ? styles[fontName]?.fontFamily : undefined;
+    const fontFamily = detectFontFamily(realFontName, styleFontFamily);
+    const isLikelyBold =
+      objBold ||
+      /bold|black|heavy|demi|semibold|[-,_]bd\b|\bbd\b/i.test(realFontName) ||
+      (str.trim().length > 1 &&
+        str.trim() === str.trim().toUpperCase() &&
+        /[A-Z]/.test(str) &&
+        fontSize >= 10);
 
     items.push({
       str,
@@ -28,6 +108,8 @@ export function extractTextItems(
       width: typeof width === 'number' ? width : 0,
       height: typeof height === 'number' ? Math.abs(height) : fontSize,
       fontSize,
+      fontFamily,
+      bold:isLikelyBold,
     });
   }
   return items;
