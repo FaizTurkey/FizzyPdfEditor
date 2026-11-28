@@ -32,6 +32,52 @@ async function getHindiFont(doc: PDFDocument, bold: boolean): Promise<PDFFont> {
   return promise;
 }
 
+async function drawHindiAsImage(
+  doc: PDFDocument,
+  page: PDFPage,
+  text: string,
+  x: number,
+  y: number,
+  fontSize: number,
+  bold: boolean,
+  color: string
+) {
+  const scale = 4; // High-DPI taaki zoom karne par bhi text sharp rahe
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
+  const fontWeight = bold ? '700' : '400';
+  const fontSpec = `${fontWeight} ${fontSize * scale}px "Noto Sans Devanagari", sans-serif`;
+  ctx.font = fontSpec;
+
+  const metrics = ctx.measureText(text);
+  const padX = 4 * scale;
+  const padTop = fontSize * 0.45 * scale;
+  const padBottom = fontSize * 0.35 * scale;
+
+  canvas.width = Math.ceil(metrics.width + padX * 2);
+  canvas.height = Math.ceil(fontSize * scale + padTop + padBottom);
+
+  ctx.font = fontSpec;
+  ctx.fillStyle = color;
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillText(text, padX, padTop + fontSize * scale * 0.85);
+
+  const pngBytes = await fetch(canvas.toDataURL('image/png')).then((r) => r.arrayBuffer());
+  const pngImage = await doc.embedPng(pngBytes);
+
+  const drawWidth = canvas.width / scale;
+  const drawHeight = canvas.height / scale;
+
+  page.drawImage(pngImage, {
+    x: x - padX / scale,
+    y: y - padBottom / scale,
+    width: drawWidth,
+    height: drawHeight,
+  });
+}
+
 async function getFont(doc: PDFDocument, family: string, bold: boolean): Promise<PDFFont> {
   const key = `${family}-${bold}`;
   const cached = fontCache.get(key);
@@ -70,9 +116,9 @@ export async function buildEditedPdf(
 
 async function applyTextEdit(doc: PDFDocument, page: PDFPage, edit: TextEdit): Promise<void> {
   const font = hasDevanagari(edit.newText)
-  ? await getHindiFont(doc, edit.bold)
-  : await getFont(doc, edit.fontFamily, edit.bold);
-  
+    ? await getHindiFont(doc, edit.bold)
+    : await getFont(doc, edit.fontFamily, edit.bold);
+
   const bg = hexToRgb01(edit.bgColor);
   const text = hexToRgb01(edit.textColor);
 
@@ -88,7 +134,26 @@ async function applyTextEdit(doc: PDFDocument, page: PDFPage, edit: TextEdit): P
   const boxH = edit.fontSize * 0.85 + padTop + padBottom;
 
   page.drawRectangle({ x: boxX, y: boxY, width: boxW, height: boxH, color: rgb(bg.r, bg.g, bg.b) });
-  page.drawText(edit.newText, { x: edit.x, y: edit.y, size: edit.fontSize, font, color: rgb(text.r, text.g, text.b) });
+  if (hasDevanagari(edit.newText)) {
+    await drawHindiAsImage(
+      doc,
+      page,
+      edit.newText,
+      edit.x,
+      edit.y,
+      edit.fontSize,
+      edit.bold,
+      edit.textColor
+    );
+  } else {
+    page.drawText(edit.newText, {
+      x: edit.x,
+      y: edit.y,
+      size: edit.fontSize,
+      font,
+      color: rgb(text.r, text.g, text.b),
+    });
+  }
 
   if (edit.underline) {
     const textWidth = font.widthOfTextAtSize(edit.newText, edit.fontSize);
@@ -104,8 +169,8 @@ async function applyTextEdit(doc: PDFDocument, page: PDFPage, edit: TextEdit): P
 
 async function applyAddText(doc: PDFDocument, page: PDFPage, edit: AddTextEdit): Promise<void> {
   const font = hasDevanagari(edit.text)
-  ? await getHindiFont(doc, edit.bold)
-  : await getFont(doc, edit.fontFamily, edit.bold);
+    ? await getHindiFont(doc, edit.bold)
+    : await getFont(doc, edit.fontFamily, edit.bold);
   const text = hexToRgb01(edit.textColor);
 
   // Optional background rectangle
@@ -123,7 +188,26 @@ async function applyAddText(doc: PDFDocument, page: PDFPage, edit: AddTextEdit):
     });
   }
 
-  page.drawText(edit.text, { x: edit.x, y: edit.y, size: edit.fontSize, font, color: rgb(text.r, text.g, text.b) });
+  if (hasDevanagari(edit.text)) {
+    await drawHindiAsImage(
+      doc,
+      page,
+      edit.text,
+      edit.x,
+      edit.y,
+      edit.fontSize,
+      edit.bold,
+      edit.textColor
+    );
+  } else {
+    page.drawText(edit.text, {
+      x: edit.x,
+      y: edit.y,
+      size: edit.fontSize,
+      font,
+      color: rgb(text.r, text.g, text.b),
+    });
+  }
 
   if (edit.underline) {
     const textWidth = font.widthOfTextAtSize(edit.text, edit.fontSize);
