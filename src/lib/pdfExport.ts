@@ -1,8 +1,36 @@
-import { PDFDocument, StandardFonts, rgb, PDFFont, PDFPage } from 'pdf-lib';
+import fontkit from '@pdf-lib/fontkit';
+import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
 import type { AddTextEdit, Edit, SignatureEdit, TextEdit } from '@/types';
 import { hexToRgb01 } from './pdfCoords';
 
 const fontCache = new Map<string, PDFFont>();
+
+const HindiFontCache = new Map<string, Promise<PDFFont>>();
+
+function hasDevanagari(text: string): boolean {
+  return /[\u0900-\u097F]/.test(text);
+}
+
+async function getHindiFont(doc: PDFDocument, bold: boolean): Promise<PDFFont> {
+  const key = bold ? 'hindi-bold' : 'hindi-regular';
+  const cached = HindiFontCache.get(key);
+  if (cached) return cached;
+
+  const promise = (async () => {
+    const url = bold
+      ? '/fonts/NotoSansDevanagari-Bold.ttf'
+      : '/fonts/NotoSansDevanagari-Regular.ttf';
+    const res = await fetch(url);
+    if (!res.ok) {
+      throw new Error(`Failed to load Hindi font: ${url}`);
+    }
+    const bytes = await res.arrayBuffer();
+    return doc.embedFont(bytes);
+  })();
+
+  HindiFontCache.set(key, promise);
+  return promise;
+}
 
 async function getFont(doc: PDFDocument, family: string, bold: boolean): Promise<PDFFont> {
   const key = `${family}-${bold}`;
@@ -21,8 +49,12 @@ async function getFont(doc: PDFDocument, family: string, bold: boolean): Promise
   return font;
 }
 
-export async function buildEditedPdf(originalBytes: Uint8Array, edits: Edit[]): Promise<Uint8Array> {
+export async function buildEditedPdf(
+  originalBytes: Uint8Array,
+  edits: Edit[]
+): Promise<Uint8Array> {
   const doc = await PDFDocument.load(originalBytes.slice(0));
+  doc.registerFontkit(fontkit);
   const pages = doc.getPages();
 
   for (const edit of edits) {
@@ -37,7 +69,10 @@ export async function buildEditedPdf(originalBytes: Uint8Array, edits: Edit[]): 
 }
 
 async function applyTextEdit(doc: PDFDocument, page: PDFPage, edit: TextEdit): Promise<void> {
-  const font = await getFont(doc, edit.fontFamily, edit.bold);
+  const font = hasDevanagari(edit.newText)
+  ? await getHindiFont(doc, edit.bold)
+  : await getFont(doc, edit.fontFamily, edit.bold);
+  
   const bg = hexToRgb01(edit.bgColor);
   const text = hexToRgb01(edit.textColor);
 
@@ -68,7 +103,9 @@ async function applyTextEdit(doc: PDFDocument, page: PDFPage, edit: TextEdit): P
 }
 
 async function applyAddText(doc: PDFDocument, page: PDFPage, edit: AddTextEdit): Promise<void> {
-  const font = await getFont(doc, edit.fontFamily, edit.bold);
+  const font = hasDevanagari(edit.text)
+  ? await getHindiFont(doc, edit.bold)
+  : await getFont(doc, edit.fontFamily, edit.bold);
   const text = hexToRgb01(edit.textColor);
 
   // Optional background rectangle

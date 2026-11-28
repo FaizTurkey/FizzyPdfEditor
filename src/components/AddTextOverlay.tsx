@@ -84,14 +84,14 @@ export default function AddTextOverlay(p: Props) {
       />
       {/* text */}
       <div
-        className="absolute left-0 right-0 whitespace-pre overflow-hidden"
+        className="absolute left-0 right-0 whitespace-pre overflow-visible"
         style={{
           bottom: 0,
           fontFamily: cssFontFamily,
           fontWeight: edit.bold ? 700 : 400,
           fontSize: edit.fontSize * scale,
           color: edit.textColor,
-          lineHeight: 1,
+          lineHeight: 1.35,
           textDecoration: edit.underline ? 'underline' : 'none',
         }}
       >
